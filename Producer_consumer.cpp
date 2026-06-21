@@ -9,6 +9,9 @@ private:
     mutex mtx;
     size_t capacity;
 
+    condition_variable not_full;
+    condition_variable not_empty;
+
 public:
     BoundedBuffer(int cap) {
         capacity = cap;
@@ -16,32 +19,41 @@ public:
 
     void produce(int item) 
     {
-        lock_guard<mutex> lock(mtx); //----------> removed manual locking and unlocking
+        unique_lock<mutex> lock(mtx);
+
+        not_full.wait(lock, [this]{
+            return buffer.size() < capacity;
+        });
 
         this_thread::sleep_for(chrono::milliseconds(100));
 
-        if(buffer.size() < capacity) {
-            buffer.push(item);
-            cout<<"Producer "<<this_thread::get_id()<<" producing "<<item<<endl;
-        }
-
+        buffer.push(item);
+        cout<<"Producer "<<this_thread::get_id()<<" producing "<<item<<endl;
+        not_empty.notify_one();
+        
     }
 
     int consume() {
 
-        lock_guard<mutex> lock(mtx); //----------> removed manual locking and unlocking
+
+        unique_lock<mutex> lock(mtx);
+
+        not_empty.wait(lock, [this] {
+            return !buffer.empty();
+        });
+        
 
         this_thread::sleep_for(chrono::milliseconds(100));
 
-        int item = -1;
-        if(buffer.size() > 0) {
-            item = buffer.front();
-            buffer.pop();
-        }
 
+        int item = buffer.front();
         cout<<"Consumer "<<this_thread::get_id()<<" consuming "<<item<<endl;
 
+        buffer.pop();
+
+        not_full.notify_one();
         return item;
+        
     }
 };
 
