@@ -16,30 +16,32 @@ public:
 
     void produce(int item) 
     {
-        mtx.lock();
+        lock_guard<mutex> lock(mtx); //----------> removed manual locking and unlocking
+
+        this_thread::sleep_for(chrono::milliseconds(100));
 
         if(buffer.size() < capacity) {
             buffer.push(item);
             cout<<"Producer "<<this_thread::get_id()<<" producing "<<item<<endl;
         }
 
-        mtx.unlock();
     }
 
     int consume() {
-        mtx.lock();
+
+        lock_guard<mutex> lock(mtx); //----------> removed manual locking and unlocking
+
+        this_thread::sleep_for(chrono::milliseconds(100));
+
         int item = -1;
         if(buffer.size() > 0) {
             item = buffer.front();
-            cout<<"Consumer "<<this_thread::get_id()<<" consuming "<<item<<endl;
             buffer.pop();
-            mtx.unlock();
-            return item;
         }
 
         cout<<"Consumer "<<this_thread::get_id()<<" consuming "<<item<<endl;
-        mtx.unlock();
-        return -1;
+
+        return item;
     }
 };
 
@@ -47,17 +49,19 @@ int main()
 {
     BoundedBuffer buf(5);
 
-    thread producer1(&BoundedBuffer::produce, &buf, 1);
-    thread producer2(&BoundedBuffer::produce, &buf, 2);
+    vector<thread> producers,
+                    consumers;
+    for(int i = 1; i <= 10; i++) {
+        producers.emplace_back(&BoundedBuffer::produce, &buf, i);
+        consumers.emplace_back(&BoundedBuffer::consume, &buf);
+    }
 
-    thread consumer1(&BoundedBuffer::consume, &buf);
-    thread consumer2(&BoundedBuffer::consume, &buf);
+    for(auto& t : producers)
+        t.join();
 
-    producer1.join();
-    producer2.join();
+    for(auto& t : consumers)
+        t.join();
 
-    consumer1.join();
-    consumer2.join();
 
     return 0;
 }
